@@ -1,0 +1,61 @@
+version: "3.9"
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: credaxis_backend
+    ports:
+      - "8000:8000"
+    # Load defaults from backend/.env; overrides below take precedence
+    env_file:
+      - ./backend/.env
+    environment:
+      # Override service URLs to use Docker internal hostnames
+      DATABASE_URL: postgresql+asyncpg://credaxis:credaxis@postgres:5432/credaxis
+      REDIS_URL: redis://redis:6379/0
+      LOCAL_STORAGE_PATH: /app/storage_data
+      APP_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - credaxis_storage:/app/storage_data
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: credaxis_postgres
+    environment:
+      POSTGRES_USER: credaxis
+      POSTGRES_PASSWORD: credaxis
+      POSTGRES_DB: credaxis
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U credaxis"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: credaxis_redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  credaxis_storage:
